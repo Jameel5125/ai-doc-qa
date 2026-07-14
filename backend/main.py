@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from sentence_transformers import SentenceTransformer
+from fastembed import TextEmbedding
 import chromadb
 from groq import Groq
 from functools import lru_cache
@@ -33,8 +33,7 @@ from functools import lru_cache
 @lru_cache()
 def get_embedding_model():
     print("Loading embedding model...")
-    return SentenceTransformer("all-MiniLM-L6-v2")
-
+    return TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
 chroma_client = chromadb.PersistentClient(path="./chroma_db")
 collection = chroma_client.get_or_create_collection(name="documents")
 
@@ -79,7 +78,7 @@ async def upload_file(file: UploadFile = File(...), session_id: str = Form(...))
         chunk_pages.append(page_num)
         start_pos = pos if pos != -1 else start_pos
 
-    embeddings = get_embedding_model().encode(chunks).tolist()
+    embeddings = [e.tolist() for e in get_embedding_model().embed(chunks)]
 
     collection.add(
     documents=chunks,
@@ -109,7 +108,7 @@ async def ask_question(request: AskRequest):
     filename = request.filename
     question = request.question
     print(f"Question from session: {request.session_id}")
-    question_embedding = get_embedding_model().encode([question]).tolist()
+    question_embedding = [e.tolist() for e in get_embedding_model().embed([question])]
 
     results = collection.query(
     query_embeddings=question_embedding,
