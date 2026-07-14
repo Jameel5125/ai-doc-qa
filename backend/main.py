@@ -8,6 +8,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from sentence_transformers import SentenceTransformer
 import chromadb
 from groq import Groq
+from functools import lru_cache
 from dotenv import load_dotenv
 from session_store import add_document, get_documents
 load_dotenv()
@@ -27,8 +28,12 @@ app.add_middleware(
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-print("Loading embedding model...")
-embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
+from functools import lru_cache
+
+@lru_cache()
+def get_embedding_model():
+    print("Loading embedding model...")
+    return SentenceTransformer("all-MiniLM-L6-v2")
 
 chroma_client = chromadb.PersistentClient(path="./chroma_db")
 collection = chroma_client.get_or_create_collection(name="documents")
@@ -74,7 +79,7 @@ async def upload_file(file: UploadFile = File(...), session_id: str = Form(...))
         chunk_pages.append(page_num)
         start_pos = pos if pos != -1 else start_pos
 
-    embeddings = embedding_model.encode(chunks).tolist()
+    embeddings = get_embedding_model().encode(chunks).tolist()
 
     collection.add(
     documents=chunks,
@@ -104,7 +109,7 @@ async def ask_question(request: AskRequest):
     filename = request.filename
     question = request.question
     print(f"Question from session: {request.session_id}")
-    question_embedding = embedding_model.encode([question]).tolist()
+    question_embedding = get_embedding_model().encode([question]).tolist()
 
     results = collection.query(
     query_embeddings=question_embedding,
