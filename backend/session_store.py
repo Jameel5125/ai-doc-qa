@@ -1,36 +1,42 @@
-import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
+from dotenv import load_dotenv
+from supabase import create_client, Client
 
-STORE_PATH = "sessions.json"
+load_dotenv()
 
-def _load():
-    if not os.path.exists(STORE_PATH):
-        return {}
-    try:
-        with open(STORE_PATH, "r") as f:
-            return json.load(f)
-    except json.JSONDecodeError:
-        print("Warning: sessions.json was corrupted, resetting it.")
-        return {}
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY")
 
-def _save(data):
-    with open(STORE_PATH, "w") as f:
-        json.dump(data, f, indent=2)
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+
 
 def add_document(session_id: str, filename: str):
-    data = _load()
-    if session_id not in data:
-        data[session_id] = []
-    
-    data[session_id] = [d for d in data[session_id] if d["filename"] != filename]
-    
-    data[session_id].append({
+    result = supabase.table("sessions").select("*").eq("session_id", session_id).execute()
+
+    if result.data:
+        documents = result.data[0]["documents"] or []
+    else:
+        documents = []
+
+    # remove any existing entry with the same filename, same as before
+    documents = [d for d in documents if d["filename"] != filename]
+
+    documents.append({
         "filename": filename,
-        "uploaded_at": datetime.utcnow().isoformat()
+        "uploaded_at": datetime.now(timezone.utc).isoformat()
     })
-    _save(data)
+
+    supabase.table("sessions").upsert({
+        "session_id": session_id,
+        "documents": documents
+    }).execute()
+
 
 def get_documents(session_id: str):
-    data = _load()
-    return data.get(session_id, [])
+    result = supabase.table("sessions").select("*").eq("session_id", session_id).execute()
+
+    if not result.data:
+        return []
+
+    return result.data[0]["documents"] or []

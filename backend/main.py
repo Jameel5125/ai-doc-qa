@@ -6,14 +6,16 @@ from pydantic import BaseModel
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from fastembed import TextEmbedding
-import chromadb
+from session_store import add_document, get_documents, supabase
 from groq import Groq
 from functools import lru_cache
 from dotenv import load_dotenv
-from session_store import add_document, get_documents
 load_dotenv()
+from session_store import add_document, get_documents
+
 
 groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+print("SUPABASE_URL loaded:","https://ezvgciixtdfvekuezgzh.supabase.co" )
 
 app = FastAPI()
 
@@ -37,8 +39,7 @@ from functools import lru_cache
 def get_embedding_model():
     print("Loading embedding model...")
     return TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
-chroma_client = chromadb.PersistentClient(path="./chroma_db")
-collection = chroma_client.get_or_create_collection(name="documents")
+
 
 
 @app.get("/health")
@@ -83,16 +84,20 @@ async def upload_file(file: UploadFile = File(...), session_id: str = Form(...))
 
     embeddings = [e.tolist() for e in get_embedding_model().embed(chunks)]
 
-    collection.add(
-    documents=chunks,
-    embeddings=embeddings,
-    ids=[f"{session_id}_{filename}_{i}" for i in range(len(chunks))],
-    metadatas=[
-        {"filename": filename, "chunk_index": i, "page": chunk_pages[i], "session_id": session_id}
-        for i in range(len(chunks))
-    ],
-)
     add_document(session_id, filename)
+
+    rows = [
+        {
+            "session_id": session_id,
+            "filename": filename,
+            "chunk_index": i,
+            "page_number": chunk_pages[i],
+            "content": chunks[i],
+            "embedding": embeddings[i],
+        }
+        for i in range(len(chunks))
+    ]
+    supabase.table("document_chunks").insert(rows).execute()
     return {
         "filename": filename,
         "size_bytes": len(content),
@@ -113,20 +118,16 @@ async def ask_question(request: AskRequest):
     print(f"Question from session: {request.session_id}")
     question_embedding = [e.tolist() for e in get_embedding_model().embed([question])]
 
-    results = collection.query(
-    query_embeddings=question_embedding,
-    n_results=3,
-    where={
-        "$and": [
-            {"filename": filename},
-            {"session_id": request.session_id}
-        ]
-    },
-)
-    retrieved_chunks = results["documents"][0]
-    retrieved_metadata = results["metadatas"][0]
-    context = "\n\n".join(retrieved_chunks)
-    sources = [f"Page {m['page']}" for m in retrieved_metadata]
+    result = supabase.rpc("match_chunks", {
+        "query_embedding": question_embedding[0],
+        "match_session_id": request.session_id,
+        "match_filename": filename,
+        "match_count": 3,
+    }).execute()
+
+    retrieved = result.data
+    context = "\n\n".join([r["content"] for r in retrieved])
+    sources = [f"Page {r['page_number']}" for r in retrieved]
 
     prompt = f"""Answer the question using only the context below. If the answer isn't in the context, say so.
 
