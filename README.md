@@ -3,7 +3,7 @@
 A full-stack RAG (Retrieval-Augmented Generation) app — upload a PDF, ask questions about it, and get answers grounded in the document with page-level citations.
 
 **Live demo:** [ai-doc-qa-phi.vercel.app](https://ai-doc-qa-phi.vercel.app)
-
+⏳ Note: This app is hosted on Render's free tier, which spins down after periods of inactivity. If the backend hasn't been used recently, the first request may take 30–50 seconds to respond while the server wakes up. Subsequent requests will be fast.
 ---
 
 ## Tech Stack
@@ -116,6 +116,3 @@ $$;
 - [ ] Streaming responses
 - [ ] PDF preview with page jump
 - [ ] Drag-and-drop upload
-
-## License
-MIT
