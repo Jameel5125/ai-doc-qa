@@ -3,8 +3,8 @@
 A full-stack RAG (Retrieval-Augmented Generation) app — upload a PDF, ask questions about it, and get answers grounded in the document with page-level citations.
 
 **Live demo:** [ai-doc-qa-phi.vercel.app](https://ai-doc-qa-phi.vercel.app)
+
 ⏳ Note: This app is hosted on Render's free tier, which spins down after periods of inactivity. If the backend hasn't been used recently, the first request may take 30–50 seconds to respond while the server wakes up. Subsequent requests will be fast.
----
 
 ## Tech Stack
 
@@ -23,8 +23,6 @@ Document history and session data are stored in Supabase; per-document chat hist
 
 - **Embeddings** moved from `sentence-transformers` → `fastembed` to drop the `torch` dependency, which was causing out-of-memory crashes on free-tier hosting.
 - **Storage** moved from local ChromaDB + a JSON file → Supabase (Postgres + pgvector), since Render's free tier uses an ephemeral filesystem that wipes local data on every restart.
-
----
 
 ## Local Setup
 
@@ -107,8 +105,6 @@ as $$
   limit match_count;
 $$;
 ```
-
----
 
 ## Roadmap
 - [ ] OCR for scanned PDFs
